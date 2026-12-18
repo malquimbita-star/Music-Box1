@@ -1,0 +1,31 @@
+
+name: Generar APK MusicBox
+
+on:
+  push:
+    branches:
+      - principal
+  workflow_dispatch:
+
+jobs:
+  build-android:
+    name: Compilar aplicación Android
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Descargar proyecto
+        uses: actions/checkout@v4
+
+      - name: Generar APK con Buildozer
+        uses: ArtemSBulgakov/buildozer-action@v1
+        id: buildozer
+        with:
+          workdir: MusicBoxLetras/MusicBox_2_5_1_Letras/MusicBox
+          buildozer_version: stable
+
+      - name: Guardar APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: MusicBox-APK
+          path: ${{ steps.buildozer.outputs.filename }}
+          if-no-files-found: error
