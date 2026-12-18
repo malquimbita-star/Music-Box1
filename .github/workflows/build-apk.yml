@@ -20,7 +20,7 @@ jobs:
         working-directory: MusicBoxLetras/MusicBox_2_5_1_Letras/MusicBox
 
     steps:
-      # 1. Descargar proyecto
+      # 1. Descargar repositorio
       - name: Descargar proyecto
         uses: actions/checkout@v4
 
@@ -37,8 +37,8 @@ jobs:
         with:
           python-version: '3.10'
 
-      # 4. Instalar dependencias de Linux
-      - name: Instalar dependencias de Linux
+      # 4. Instalar dependencias Linux
+      - name: Instalar dependencias Linux
         run: |
           sudo apt-get update
           sudo apt-get install -y \
@@ -58,23 +58,23 @@ jobs:
           pip install buildozer
           pip install "Cython==0.29.34"
 
-      # 6. Preparar directorios Android
+      # 6. Preparar directorios
       - name: Preparar directorios Android
         run: |
           mkdir -p ~/.buildozer
           mkdir -p ~/.android
 
-      # 7. Inicializar SDK Android
-      - name: Inicializar SDK Android
+      # 7. Inicializar herramientas Android
+      - name: Inicializar Android SDK
         shell: bash
         run: |
           set +e
           buildozer android debug
           RESULT=$?
-          echo "Resultado de inicialización: $RESULT"
+          echo "Resultado inicial: $RESULT"
           set -e
 
-      # 8. Instalar herramientas Android y AIDL
+      # 8. Instalar SDK y AIDL
       - name: Instalar Android SDK y AIDL
         shell: bash
         run: |
@@ -84,7 +84,7 @@ jobs:
 
           if [ -z "$SDKMANAGER" ]; then
             echo "ERROR: No se encontró sdkmanager"
-            find "$HOME/.buildozer" -maxdepth 7 -type f
+            find "$HOME/.buildozer" -maxdepth 8 -type f
             exit 1
           fi
 
@@ -98,7 +98,7 @@ jobs:
           AIDL=$(find "$SDK/build-tools" -type f -name aidl | head -n 1)
 
           if [ -z "$AIDL" ]; then
-            echo "ERROR: AIDL no se instaló correctamente"
+            echo "ERROR: AIDL no encontrado"
             exit 1
           fi
 
@@ -106,19 +106,19 @@ jobs:
           echo "$(dirname "$AIDL")" >> "$GITHUB_PATH"
           echo "$SDK/platform-tools" >> "$GITHUB_PATH"
 
-      # 9. Compilar APK
+      # 9. Compilar aplicación
       - name: Compilar APK MusicBox
         run: |
           buildozer -v android debug
 
-      # 10. Comprobar APK
-      - name: Comprobar archivo APK
-        shell: bash
+      # 10. Verificar APK
+      - name: Comprobar APK
         run: |
+          echo "Archivos APK generados:"
           ls -lh bin/
-          find bin -name "*.apk" -type f
+          find bin -type f -name "*.apk"
 
-      # 11. Guardar APK
+      # 11. Subir APK a GitHub
       - name: Guardar APK
         uses: actions/upload-artifact@v4
         with:
@@ -126,4 +126,3 @@ jobs:
           path: MusicBoxLetras/MusicBox_2_5_1_Letras/MusicBox/bin/*.apk
           if-no-files-found: error
           retention-days: 30
-
