@@ -4,7 +4,7 @@ name: Generar APK MusicBox
 on:
   push:
     branches:
-      - principal
+      - main
   workflow_dispatch:
 
 permissions:
@@ -14,7 +14,7 @@ jobs:
   build-android:
     name: Compilar MusicBox para Android
     runs-on: ubuntu-22.04
-    timeout-minutes: 90
+    timeout-minutes: 120
 
     defaults:
       run:
@@ -38,7 +38,7 @@ jobs:
         with:
           python-version: '3.10'
 
-      # 4. Instalar dependencias de Linux
+      # 4. Instalar dependencias Linux
       - name: Instalar dependencias Linux
         run: |
           sudo apt-get update
@@ -59,40 +59,66 @@ jobs:
           python -m pip install "Cython==0.29.34"
           python -m pip install "buildozer==1.5.0"
 
-      # 6. Preparar configuración Android
+      # 6. Comprobar estructura del proyecto
+      - name: Comprobar archivos
+        run: |
+          echo "Directorio del proyecto:"
+          pwd
+
+          echo "Contenido:"
+          ls -la
+
+          if [ ! -f buildozer.spec ]; then
+            echo "ERROR: No existe buildozer.spec"
+            exit 1
+          fi
+
+          if [ ! -f main.py ]; then
+            echo "ERROR: No existe main.py"
+            exit 1
+          fi
+
+      # 7. Preparar configuración
       - name: Preparar configuración Android
         run: |
-          echo "Revisando buildozer.spec..."
-
-          # Eliminar rutas locales que no existen en GitHub Actions.
+          # Eliminar rutas locales de Windows o de otro entorno.
           sed -i '/^[[:space:]]*android\.sdk_path[[:space:]]*=/d' buildozer.spec
           sed -i '/^[[:space:]]*android\.ndk_path[[:space:]]*=/d' buildozer.spec
           sed -i '/^[[:space:]]*android\.skip_update[[:space:]]*=/d' buildozer.spec
 
-          # Aceptar las licencias del SDK Android.
+          # Configurar aceptación de licencias.
           if grep -q '^[[:space:]]*android.accept_sdk_license[[:space:]]*=' buildozer.spec; then
             sed -i 's/^[[:space:]]*android.accept_sdk_license[[:space:]]*=.*/android.accept_sdk_license = True/' buildozer.spec
           else
             sed -i '/^\[app\]/a android.accept_sdk_license = True' buildozer.spec
           fi
 
-          # Activar registro detallado.
-          if grep -q '^[[:space:]]*log_level[[:space:]]*=' buildozer.spec; then
-            sed -i 's/^[[:space:]]*log_level[[:space:]]*=.*/log_level = 2/' buildozer.spec
-          fi
+          echo "Configuración Android:"
+          grep -E '^(title|package.domain|package.name|source.dir|requirements|android.api|android.minapi|android.ndk|android.archs|android.accept_sdk_license)' buildozer.spec || true
 
-          echo "Configuración preparada."
-          grep -E '^(title|package.domain|package.name|android.api|android.minapi|android.ndk|android.archs|android.accept_sdk_license)' buildozer.spec || true
-
-      # 7. Compilar APK
+      # 8. Compilar APK y guardar registro
       - name: Compilar APK MusicBox
+        id: compile
+        continue-on-error: true
         run: |
-          buildozer -v android debug
+          set -o pipefail
+          buildozer -v android debug 2>&1 | tee buildozer-build.log
 
-      # 8. Comprobar que se generó el APK
+      # 9. Subir registro de compilación
+      - name: Guardar registro de compilación
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: MusicBox-build-log
+          path: MusicBoxLetras/MusicBox_2_5_1_Letras/MusicBox/buildozer-build.log
+          if-no-files-found: ignore
+          retention-days: 7
+
+      # 10. Comprobar APK
       - name: Comprobar APK
+        if: steps.compile.outcome == 'success'
         run: |
-          echo "Buscando archivos APK..."
+          echo "Buscando APK..."
           find bin -type f -name "*.apk" -print
 
           if ! find bin -type f -name "*.apk" -print -quit | grep -q .; then
@@ -100,13 +126,20 @@ jobs:
             exit 1
           fi
 
-          echo "APK generado correctamente."
-
-      # 9. Guardar APK como artefacto de GitHub
-      - name: Subir APK a GitHub
+      # 11. Subir APK a GitHub
+      - name: Guardar APK
+        if: steps.compile.outcome == 'success'
         uses: actions/upload-artifact@v4
         with:
           name: MusicBox-APK
           path: MusicBoxLetras/MusicBox_2_5_1_Letras/MusicBox/bin/*.apk
           if-no-files-found: error
           retention-days: 30
+
+      # 12. Marcar fallo si Buildozer no compiló
+      - name: Verificar resultado
+        if: always() && steps.compile.outcome == 'failure'
+        run: |
+          echo "La compilación de MusicBox falló."
+          echo "Descarga el artefacto MusicBox-build-log para revisar el error."
+          exit 1
