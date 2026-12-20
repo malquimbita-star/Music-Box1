@@ -36,13 +36,14 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: '3.10'
+          cache: pip
 
       # 4. Instalar dependencias Linux
       - name: Instalar dependencias Linux
         run: |
           sudo apt-get update
           sudo apt-get install -y \
-            git zip unzip \
+            git zip unzip wget curl \
             autoconf libtool pkg-config \
             zlib1g-dev libncurses5-dev \
             libncursesw5-dev libtinfo5 \
@@ -51,74 +52,62 @@ jobs:
             build-essential ccache \
             libltdl-dev
 
-      # 5. Instalar Buildozer
+      # 5. Instalar Buildozer y Cython
       - name: Instalar Buildozer
         run: |
-          python -m pip install --upgrade pip
+          python -m pip install --upgrade pip setuptools wheel
           pip install buildozer
           pip install "Cython==0.29.34"
 
-      # 6. Preparar directorios
-      - name: Preparar directorios Android
+      # 6. Configurar Android SDK
+      - name: Configurar Android SDK
+        uses: android-actions/setup-android@v3
+
+      # 7. Instalar herramientas Android
+      - name: Instalar herramientas Android
         run: |
-          mkdir -p ~/.buildozer
-          mkdir -p ~/.android
-
-      # 7. Inicializar herramientas Android
-      - name: Inicializar Android SDK
-        shell: bash
-        run: |
-          set +e
-          buildozer android debug
-          RESULT=$?
-          echo "Resultado inicial: $RESULT"
-          set -e
-
-      # 8. Instalar SDK y AIDL
-      - name: Instalar Android SDK y AIDL
-        shell: bash
-        run: |
-          SDK="$HOME/.buildozer/android/platform/android-sdk"
-
-          SDKMANAGER=$(find "$SDK" -type f -name sdkmanager | head -n 1)
-
-          if [ -z "$SDKMANAGER" ]; then
-            echo "ERROR: No se encontró sdkmanager"
-            find "$HOME/.buildozer" -maxdepth 8 -type f
-            exit 1
-          fi
-
-          yes | "$SDKMANAGER" --sdk_root="$SDK" --licenses || true
-
-          "$SDKMANAGER" --sdk_root="$SDK" \
+          sdkmanager --install \
             "platform-tools" \
             "platforms;android-35" \
             "build-tools;35.0.0"
 
-          AIDL=$(find "$SDK/build-tools" -type f -name aidl | head -n 1)
+          yes | sdkmanager --licenses || true
 
-          if [ -z "$AIDL" ]; then
-            echo "ERROR: AIDL no encontrado"
+      # 8. Configurar rutas del SDK
+      - name: Configurar variables Android
+        run: |
+          echo "ANDROID_HOME=$ANDROID_HOME" >> $GITHUB_ENV
+          echo "ANDROID_SDK_ROOT=$ANDROID_HOME" >> $GITHUB_ENV
+          echo "$ANDROID_HOME/platform-tools" >> $GITHUB_PATH
+          echo "$ANDROID_HOME/build-tools/35.0.0" >> $GITHUB_PATH
+
+          AIDL="$ANDROID_HOME/build-tools/35.0.0/aidl"
+
+          if [ ! -f "$AIDL" ]; then
+            echo "ERROR: No se encontró AIDL"
             exit 1
           fi
 
-          echo "AIDL encontrado: $AIDL"
-          echo "$(dirname "$AIDL")" >> "$GITHUB_PATH"
-          echo "$SDK/platform-tools" >> "$GITHUB_PATH"
+          echo "AIDL encontrado correctamente"
 
-      # 9. Compilar aplicación
+      # 9. Configurar registro detallado
+      - name: Configurar Buildozer
+        run: |
+          sed -i 's/^log_level *=.*/log_level = 2/' buildozer.spec
+
+      # 10. Compilar APK
       - name: Compilar APK MusicBox
         run: |
           buildozer -v android debug
 
-      # 10. Verificar APK
+      # 11. Verificar APK
       - name: Comprobar APK
         run: |
-          echo "Archivos APK generados:"
-          ls -lh bin/
-          find bin -type f -name "*.apk"
+          echo "APK generados:"
+          find bin -type f -name "*.apk" -print
+          test -n "$(find bin -type f -name '*.apk' -print -quit)"
 
-      # 11. Subir APK a GitHub
+      # 12. Subir APK a GitHub
       - name: Guardar APK
         uses: actions/upload-artifact@v4
         with:
