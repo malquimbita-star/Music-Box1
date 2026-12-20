@@ -14,13 +14,14 @@ jobs:
   build-android:
     name: Compilar MusicBox para Android
     runs-on: ubuntu-22.04
+    timeout-minutes: 90
 
     defaults:
       run:
         working-directory: MusicBoxLetras/MusicBox_2_5_1_Letras/MusicBox
 
     steps:
-      # 1. Descargar repositorio
+      # 1. Descargar el repositorio
       - name: Descargar proyecto
         uses: actions/checkout@v4
 
@@ -36,9 +37,8 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: '3.10'
-          cache: pip
 
-      # 4. Instalar dependencias Linux
+      # 4. Instalar dependencias de Linux
       - name: Instalar dependencias Linux
         run: |
           sudo apt-get update
@@ -56,59 +56,54 @@ jobs:
       - name: Instalar Buildozer
         run: |
           python -m pip install --upgrade pip setuptools wheel
-          pip install buildozer
-          pip install "Cython==0.29.34"
+          python -m pip install "Cython==0.29.34"
+          python -m pip install "buildozer==1.5.0"
 
-      # 6. Configurar Android SDK
-      - name: Configurar Android SDK
-        uses: android-actions/setup-android@v3
-
-      # 7. Instalar herramientas Android
-      - name: Instalar herramientas Android
+      # 6. Preparar configuración Android
+      - name: Preparar configuración Android
         run: |
-          sdkmanager --install \
-            "platform-tools" \
-            "platforms;android-35" \
-            "build-tools;35.0.0"
+          echo "Revisando buildozer.spec..."
 
-          yes | sdkmanager --licenses || true
+          # Eliminar rutas locales que no existen en GitHub Actions.
+          sed -i '/^[[:space:]]*android\.sdk_path[[:space:]]*=/d' buildozer.spec
+          sed -i '/^[[:space:]]*android\.ndk_path[[:space:]]*=/d' buildozer.spec
+          sed -i '/^[[:space:]]*android\.skip_update[[:space:]]*=/d' buildozer.spec
 
-      # 8. Configurar rutas del SDK
-      - name: Configurar variables Android
-        run: |
-          echo "ANDROID_HOME=$ANDROID_HOME" >> $GITHUB_ENV
-          echo "ANDROID_SDK_ROOT=$ANDROID_HOME" >> $GITHUB_ENV
-          echo "$ANDROID_HOME/platform-tools" >> $GITHUB_PATH
-          echo "$ANDROID_HOME/build-tools/35.0.0" >> $GITHUB_PATH
-
-          AIDL="$ANDROID_HOME/build-tools/35.0.0/aidl"
-
-          if [ ! -f "$AIDL" ]; then
-            echo "ERROR: No se encontró AIDL"
-            exit 1
+          # Aceptar las licencias del SDK Android.
+          if grep -q '^[[:space:]]*android.accept_sdk_license[[:space:]]*=' buildozer.spec; then
+            sed -i 's/^[[:space:]]*android.accept_sdk_license[[:space:]]*=.*/android.accept_sdk_license = True/' buildozer.spec
+          else
+            sed -i '/^\[app\]/a android.accept_sdk_license = True' buildozer.spec
           fi
 
-          echo "AIDL encontrado correctamente"
+          # Activar registro detallado.
+          if grep -q '^[[:space:]]*log_level[[:space:]]*=' buildozer.spec; then
+            sed -i 's/^[[:space:]]*log_level[[:space:]]*=.*/log_level = 2/' buildozer.spec
+          fi
 
-      # 9. Configurar registro detallado
-      - name: Configurar Buildozer
-        run: |
-          sed -i 's/^log_level *=.*/log_level = 2/' buildozer.spec
+          echo "Configuración preparada."
+          grep -E '^(title|package.domain|package.name|android.api|android.minapi|android.ndk|android.archs|android.accept_sdk_license)' buildozer.spec || true
 
-      # 10. Compilar APK
+      # 7. Compilar APK
       - name: Compilar APK MusicBox
         run: |
           buildozer -v android debug
 
-      # 11. Verificar APK
+      # 8. Comprobar que se generó el APK
       - name: Comprobar APK
         run: |
-          echo "APK generados:"
+          echo "Buscando archivos APK..."
           find bin -type f -name "*.apk" -print
-          test -n "$(find bin -type f -name '*.apk' -print -quit)"
 
-      # 12. Subir APK a GitHub
-      - name: Guardar APK
+          if ! find bin -type f -name "*.apk" -print -quit | grep -q .; then
+            echo "ERROR: No se generó ningún APK."
+            exit 1
+          fi
+
+          echo "APK generado correctamente."
+
+      # 9. Guardar APK como artefacto de GitHub
+      - name: Subir APK a GitHub
         uses: actions/upload-artifact@v4
         with:
           name: MusicBox-APK
