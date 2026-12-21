@@ -24,12 +24,12 @@ jobs:
       - name: Descargar proyecto
         uses: actions/checkout@v4
 
-      # 2. Configurar Java 11
+      # 2. Configurar Java 17 (ideal para Gradle con p4a v2024.01.21)
       - name: Configurar Java
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '11'
+          java-version: '17'
 
       # 3. Configurar Python 3.10
       - name: Configurar Python
@@ -135,11 +135,11 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
-      # 12. Mostrar error exacto si Buildozer falló
+      # 12. Mostrar error exacto de Gradle si falló
       - name: Verificar resultado
         if: always() && steps.compile.outcome == 'failure'
         run: |
-          echo "=== ERROR JUSTO ANTES DE COMMAND FAILED ==="
-          grep -B 80 "Command failed:" buildozer-build.log | head -n 80 || tail -n 80 buildozer-build.log
-          echo "==========================================="
+          echo "=== ERROR DE GRADLE ==="
+          grep -n -C 5 -E "FAILURE:|Execution failed|What went wrong:|Could not|ERROR:|gradlew failed" buildozer-build.log | tail -n 100 || tail -n 80 buildozer-build.log
+          echo "======================="
           exit 1
