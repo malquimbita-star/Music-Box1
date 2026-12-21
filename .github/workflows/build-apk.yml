@@ -61,6 +61,10 @@ jobs:
       # 6. Comprobar estructura del proyecto
       - name: Comprobar archivos
         run: |
+          echo "Directorio del proyecto:"
+          pwd
+          echo "Contenido:"
+          ls -la
           if [ ! -f buildozer.spec ]; then
             echo "ERROR: No existe buildozer.spec"
             exit 1
@@ -85,122 +89,6 @@ jobs:
           sed -i '/^\[app\]/a android.ndk = 25b' buildozer.spec
 
           echo "Configuración Android aplicada:"
-          grep -E '^(title|package.domain|package.name|requirements|android.api|android.minapi|android.ndk|android.archs|android.accept_sdk_license)' buildozer.spec || true
-
-      # 8. Compilar APK y guardar registro
-      - name: Compilar APK MusicBox
-        id: compile
-        continue-on-error: true
-        run: |
-          set -o pipefail
-          buildozer -v android debug 2>&1 | tee buildozer-build.log
-
-      # 9. Subir registro de compilación
-      - name: Guardar registro de compilación
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: MusicBox-build-log
-          path: MusicBoxLetras/MusicBox_2_5_1_Letras/MusicBox/buildozer-build.log
-          if-no-files-found: ignore
-          retention-days: 7
-
-      # 10. Comprobar APK
-      - name: Comprobar APK
-        if: steps.compile.outcome == 'success'
-        run: |
-          find bin -type f -name "*.apk" -print
-          if ! find bin -type f -name "*.apk" -print -quit | grep -q .; then
-            echo "ERROR: No se generó ningún APK."
-            exit 1
-          fi
-
-      # 11. Subir APK a GitHub
-      - name: Guardar APK
-        if: steps.compile.outcome == 'success'
-        uses: actions/upload-artifact@v4
-        with:
-          name: MusicBox-APK
-          path: MusicBoxLetras/MusicBox_2_5_1_Letras/MusicBox/bin/*.apk
-          if-no-files-found: error
-          retention-days: 30
-
-      # 12. Mostrar las 80 líneas ANTES de "Command failed"
-      - name: Verificar resultado
-        if: always() && steps.compile.outcome == 'failure'
-        run: |
-          echo "=== ERROR JUSTO ANTES DE COMMAND FAILED ==="
-          grep -B 80 "Command failed:" buildozer-build.log | head -n 80 || tail -n 80 buildozer-build.log
-          echo "==========================================="
-          exit 1
-      # 1. Descargar el repositorio
-      - name: Descargar proyecto
-        uses: actions/checkout@v4
-
-      # 2. Configurar Java 11 (Más estable para Buildozer 1.5.0)
-      - name: Configurar Java
-        uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '11'
-
-      # 3. Configurar Python
-      - name: Configurar Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: '3.10'
-
-      # 4. Instalar dependencias Linux
-      - name: Instalar dependencias Linux
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y \
-            git zip unzip wget curl \
-            autoconf libtool pkg-config \
-            zlib1g-dev libncurses5-dev \
-            libncursesw5-dev libtinfo5 \
-            cmake libffi-dev libssl-dev \
-            automake gettext \
-            build-essential ccache \
-            libltdl-dev libstdc++6
-
-      # 5. Instalar Buildozer y Cython
-      - name: Instalar Buildozer
-        run: |
-          python -m pip install --upgrade pip setuptools wheel
-          python -m pip install "Cython==0.29.36"
-          python -m pip install "buildozer==1.5.0"
-
-      # 6. Comprobar estructura del proyecto
-      - name: Comprobar archivos
-        run: |
-          echo "Directorio del proyecto:"
-          pwd
-          echo "Contenido:"
-          ls -la
-          if [ ! -f buildozer.spec ]; then
-            echo "ERROR: No existe buildozer.spec"
-            exit 1
-          fi
-          if [ ! -f main.py ]; then
-            echo "ERROR: No existe main.py"
-            exit 1
-          fi
-
-      # 7. Preparar configuración
-      - name: Preparar configuración Android
-        run: |
-          sed -i '/^[[:space:]]*android\.sdk_path[[:space:]]*=/d' buildozer.spec
-          sed -i '/^[[:space:]]*android\.ndk_path[[:space:]]*=/d' buildozer.spec
-          sed -i '/^[[:space:]]*android\.skip_update[[:space:]]*=/d' buildozer.spec
-
-          if grep -q '^[[:space:]]*android.accept_sdk_license[[:space:]]*=' buildozer.spec; then
-            sed -i 's/^[[:space:]]*android.accept_sdk_license[[:space:]]*=.*/android.accept_sdk_license = True/' buildozer.spec
-          else
-            sed -i '/^\[app\]/a android.accept_sdk_license = True' buildozer.spec
-          fi
-
-          echo "Configuración Android:"
           grep -E '^(title|package.domain|package.name|source.dir|requirements|android.api|android.minapi|android.ndk|android.archs|android.accept_sdk_license)' buildozer.spec || true
 
       # 8. Compilar APK y guardar registro
@@ -242,11 +130,11 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
-# 12. Mostrar error exacto si Buildozer falló
+      # 12. Mostrar error exacto si Buildozer falló
       - name: Verificar resultado
         if: always() && steps.compile.outcome == 'failure'
         run: |
-          echo "=== ERROR REAL ==="
-          grep -n -C 10 -E "ERROR:|FAILED|Command failed:|Exception:|Traceback" buildozer-build.log | tail -n 120 || true
-          echo "=================="
+          echo "=== ERROR JUSTO ANTES DE COMMAND FAILED ==="
+          grep -B 80 "Command failed:" buildozer-build.log | head -n 80 || tail -n 80 buildozer-build.log
+          echo "==========================================="
           exit 1
