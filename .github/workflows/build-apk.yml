@@ -51,10 +51,11 @@ jobs:
             build-essential ccache \
             libltdl-dev libstdc++6
 
-      # 5. Instalar Buildozer y Cython
+      # 5. Instalar Buildozer, Cython y versiones estables de pip/virtualenv
       - name: Instalar Buildozer
         run: |
-          python -m pip install --upgrade pip setuptools wheel
+          python -m pip install "pip==24.2" "setuptools<70" wheel
+          python -m pip install "virtualenv==20.26.6"
           python -m pip install "Cython==0.29.36"
           python -m pip install "buildozer==1.5.0"
 
@@ -84,14 +85,16 @@ jobs:
           sed -i '/^[[:space:]]*android\.ndk[[:space:]]*=/d' buildozer.spec
           sed -i '/^[[:space:]]*android\.accept_sdk_license[[:space:]]*=/d' buildozer.spec
           sed -i '/^[[:space:]]*requirements[[:space:]]*=/d' buildozer.spec
+          sed -i '/^[[:space:]]*p4a\.branch[[:space:]]*=/d' buildozer.spec
 
           sed -i '/^\[app\]/a android.accept_sdk_license = True' buildozer.spec
           sed -i '/^\[app\]/a android.api = 33' buildozer.spec
           sed -i '/^\[app\]/a android.ndk = 25b' buildozer.spec
+          sed -i '/^\[app\]/a p4a.branch = v2024.01.21' buildozer.spec
           sed -i '/^\[app\]/a requirements = hostpython3==3.11.6,python3==3.11.6,kivy,plyer' buildozer.spec
 
           echo "Configuración Android aplicada:"
-          grep -E '^(title|package.domain|package.name|source.dir|requirements|android.api|android.minapi|android.ndk|android.archs|android.accept_sdk_license)' buildozer.spec || true
+          grep -E '^(title|package.domain|package.name|source.dir|requirements|android.api|android.minapi|android.ndk|android.archs|android.accept_sdk_license|p4a.branch)' buildozer.spec || true
 
       # 8. Compilar APK y guardar registro
       - name: Compilar APK MusicBox
