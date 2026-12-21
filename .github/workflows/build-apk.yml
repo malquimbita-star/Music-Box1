@@ -129,11 +129,11 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
-      # 12. Mostrar error exacto si Buildozer falló
+# 12. Mostrar error exacto si Buildozer falló
       - name: Verificar resultado
         if: always() && steps.compile.outcome == 'failure'
         run: |
-          echo "=== ÚLTIMAS 100 LÍNEAS DEL ERROR ==="
-          tail -n 100 buildozer-build.log || true
-          echo "=================================="
+          echo "=== ERROR REAL ==="
+          grep -n -C 10 -E "ERROR:|FAILED|Command failed:|Exception:|Traceback" buildozer-build.log | tail -n 120 || true
+          echo "=================="
           exit 1
